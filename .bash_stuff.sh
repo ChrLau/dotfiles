@@ -60,6 +60,26 @@ alias docker_get_running_container_names='docker container ls --format "{{.Names
 alias docker_get_all_container_names='docker container ls -a --format "{{.Names}}"'
 alias docker_get_unused_images='docker system df -v | sed -n "/^REPOSITORY/,/^\$/p" | { IFS= read -r header; echo "$header"; awk '\''$NF==0 {print $(NF-1), $0}'\'' | sort -hr -k1,1 | cut -d" " -f2-; }'
 
+# Proxmox
+# Alias to check for Proxmox package drift caused by unattended-upgrades with Proxmox Origin enabled
+proxmox_drift() {
+  apt update && pveversion -v | awk -F': ' '
+BEGIN { printf "%-36s %-20s %-20s %s\n","PACKAGE","INSTALLED","CANDIDATE","STATUS" }
+{
+  pkg=$1; split($2,v," "); inst=v[1]
+  if ($2 ~ /not correctly installed|residual config/) next
+  cand="(none)"; cmd="apt-cache policy " pkg " 2>/dev/null"
+  while ((cmd | getline l) > 0) if (l ~ /Candidate:/) { split(l,c," "); cand=c[2] }
+  close(cmd)
+  if (cand=="(none)")      s="NO REPO"
+  else if (inst==cand)     s="OK"
+  else if (system("dpkg --compare-versions " inst " lt " cand)==0) s="OUTDATED"
+  else                     s="NEWER THAN REPO"
+  if ((i=index($0,"running version: ")) > 0) { rv=substr($0,i+17); sub(/[\/)].*/,"",rv); if (rv!=inst) s=s", STILL RUNNING " rv }
+  printf "%-36s %-20s %-20s %s\n", pkg, inst, cand, s
+}'\'''
+}
+
 alias traceroute='echo -e "\033[1;32mSwitching to ICMP Traceroute\033[0m"; sudo traceroute -I'
 
 # Alias to list duplicate SSH Host-keys in known_hosts file and print them sorted by the hostkey
